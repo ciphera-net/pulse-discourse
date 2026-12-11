@@ -11,6 +11,15 @@ domain:
   type: string
   default: ""
 
+# The hyphen is deliberate: Discourse builds a setting's label from its key,
+# turning underscores into spaces, so this key reads "Self-hosted server" in
+# the admin panel, the label the same setting has in every Pulse integration.
+# An address that is not an https origin with no path loads nothing at all
+# (see `resolveServer` in javascripts/discourse/lib/tag-config.js).
+self-hosted_server:
+  type: string
+  default: ""
+
 track_admin:
   type: bool
   default: false

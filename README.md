@@ -34,6 +34,7 @@ browser's own hostname, which is correct for a forum served on one domain.
 | Setting | Default | What it does |
 |---|---|---|
 | `domain` | empty | The domain this forum is registered under in Pulse. Empty means auto-detect. |
+| `self-hosted_server` | empty | Self-hosted server. Leave this empty to use Pulse Cloud. If you run Pulse Community Edition, enter your server's address, such as https://analytics.example.com. |
 | `track_admin` | off | Also send tracking from the `/admin` section. |
 | `api` | empty | Route events through your own proxy origin. Enter the origin only, without a path. |
 
@@ -44,6 +45,32 @@ here.
 
 The `companion` setting is gone. A value stored for it is ignored, so a forum
 that had it switched on needs no change.
+
+## Pulse Community Edition
+
+If you run Pulse Community Edition on your own server, enter its address in
+**Self-hosted server**, for example `https://analytics.example.com`. The
+component then builds this tag, so the script loads from your server and the
+tracker sends events to it:
+
+```html
+<script src="https://analytics.example.com/script.js" defer data-domain="example.com" data-api="https://analytics.example.com"></script>
+```
+
+Leave the setting empty to use Pulse Cloud; the tag is then the same as
+before. The address must start with `https://` and have no path; a trailing
+slash is fine. If you also set `api`, events go to that address instead, and
+the administration-pages gate follows whichever address the tag sends to.
+Discourse cannot check the value when you save it (see "A mistyped domain is
+dropped at runtime" below), so an address that does not fit is caught in the
+browser instead: the component loads nothing and writes a warning to the
+browser console. It never falls back to Pulse Cloud. No Content Security
+Policy setting is needed for your server either, for the reasons under
+"Content Security Policy".
+
+The setting's key is `self-hosted_server`, with a hyphen, because Discourse
+builds each setting's label from its key and this one should read
+"Self-hosted server" in the admin panel.
 
 ## How the tag is emitted, and why it is not a static `head_tag.html`
 

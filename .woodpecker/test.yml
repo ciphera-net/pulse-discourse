@@ -36,4 +36,4 @@ steps:
         cat /tmp/node-test.tap
         COUNT=$(grep -E '^# tests ' /tmp/node-test.tap | awk '{print $3}')
         echo "node:test collected $COUNT test(s)"
-        [ "$COUNT" -ge 12 ] || { echo "REFUSING: expected at least 12 tests, collected $COUNT. The suite shrank or stopped being collected."; exit 1; }
+        [ "$COUNT" -ge 19 ] || { echo "REFUSING: expected at least 19 tests, collected $COUNT. The suite shrank or stopped being collected."; exit 1; }

@@ -1,17 +1,34 @@
 import { apiInitializer } from "discourse/lib/api";
 import {
-  DEFAULT_API_ORIGIN,
   SCRIPT_URL,
+  SERVER_WARNING,
   matchesOrigin,
   resolveApiOrigin,
   resolveDomain,
+  resolveServer,
   shouldSuppressAdminTraffic,
+  trackerApiOrigin,
 } from "../lib/tag-config";
 
 export default apiInitializer((api) => {
   const domain = resolveDomain(settings.domain);
   const customApi = resolveApiOrigin(settings.api);
-  const apiOrigin = customApi || DEFAULT_API_ORIGIN;
+  // The key carries a hyphen because Discourse builds a setting's label from
+  // its key (underscores become spaces), and this one reads "Self-hosted
+  // server" in the admin panel like the same setting in every other Pulse
+  // integration.
+  const server = resolveServer(settings["self-hosted_server"]);
+  const apiOrigin = trackerApiOrigin({
+    customApi,
+    server: server.ok ? server.server : null,
+  });
+
+  // A server the component cannot use loads nothing, never the Pulse Cloud
+  // script in its place, and the console says why.
+  if (!server.ok) {
+    // eslint-disable-next-line no-console
+    console.warn(SERVER_WARNING);
+  }
 
   // Whether the CURRENT page's traffic should be dropped, re-evaluated on
   // every navigation in onPageChange below — never decided once at boot.
@@ -113,17 +130,24 @@ export default apiInitializer((api) => {
   }
 
   function inject() {
-    if (injected) {
+    if (injected || !server.ok) {
       return;
     }
     injected = true;
 
-    const tracker = buildScript(SCRIPT_URL);
+    // With a self-hosted server the script loads from it, and `data-api`
+    // names it unless the `api` setting is set. Without one, the element is
+    // exactly the one this component built before the setting existed.
+    const tracker = buildScript(
+      server.server ? `${server.server}/script.js` : SCRIPT_URL,
+    );
     if (domain) {
       tracker.dataset.domain = domain;
     }
     if (customApi) {
       tracker.dataset.api = customApi;
+    } else if (server.server) {
+      tracker.dataset.api = server.server;
     }
     document.head.appendChild(tracker);
 

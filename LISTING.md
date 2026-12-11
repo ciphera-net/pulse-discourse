@@ -46,6 +46,7 @@ Pulse Analytics adds privacy-first web analytics to a Discourse forum with one t
 | Setting | Default | What it does |
 |---|---|---|
 | Domain | empty | The domain this forum is registered under in Pulse. If it is empty, the tracker uses the browser's own hostname. |
+| Self-hosted server | empty | Leave this empty to use Pulse Cloud. If you run Pulse Community Edition, enter your server's address, such as https://analytics.example.com. |
 | Also track administration pages | off | Tracks administration pages too. They are excluded by default; the README explains how that is enforced on a single-page app. |
 | Custom API origin | empty | Sends events through your own proxy origin. |
 
@@ -80,7 +81,7 @@ A Discourse "listing" is a forum topic, which conventionally carries one or
 two screenshots rather than a fixed, store-mandated set:
 
 1. The component's settings panel (**Admin → Customize → Themes →
-   [component] → Settings**), showing the four settings and their
+   [component] → Settings**), showing the settings and their
    descriptions.
 2. The Pulse Analytics dashboard for a real site, showing a Discourse forum's
    traffic — the same "it actually works" shot the Joomla and TYPO3 listings
