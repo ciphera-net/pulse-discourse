@@ -115,6 +115,83 @@ export function resolveApiOrigin(rawApi) {
 }
 
 /**
+ * Lower-cases and trims the Self-hosted server setting and drops ONE trailing
+ * slash. Nothing else is cut: a path, a query or a fragment stays in the value
+ * so that `isValidServer` refuses it, rather than quietly sending events
+ * somewhere the site admin did not write. The same grammar as the other Pulse
+ * integrations' `normalizeServer`.
+ *
+ * @param {string} input Whatever the site admin typed into the setting.
+ * @returns {string}
+ */
+export function normalizeServer(input) {
+  return String(input ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/\/$/, "");
+}
+
+/**
+ * Whether a normalised value is an https origin and nothing else: `https://`,
+ * a hostname of the same grammar as `isValidDomain`, an optional port from 1
+ * to 65535. No path, no query, no fragment, no user name, so the value cannot
+ * carry a quote, a space or a bracket into the tag.
+ *
+ * @param {string} server A value, already through `normalizeServer`.
+ * @returns {boolean}
+ */
+export function isValidServer(server) {
+  const match = /^https:\/\/([^/?#:@\s]+)(?::([0-9]+))?$/.exec(server);
+  if (!match || !isValidDomain(match[1])) {
+    return false;
+  }
+  if (match[2] === undefined) {
+    return true;
+  }
+  return /^[1-9][0-9]{0,4}$/.test(match[2]) && Number(match[2]) <= 65535;
+}
+
+/**
+ * What the component writes to the browser console when the Self-hosted
+ * server setting cannot be used.
+ */
+export const SERVER_WARNING =
+  "Pulse Analytics did not load: the Self-hosted server setting needs an https address with no path, such as https://analytics.example.com. Leave it empty to use Pulse Cloud.";
+
+/**
+ * Resolves the Self-hosted server setting. `{ ok: true, server: null }` is
+ * Pulse Cloud (empty or blank). An address that is not an https origin is NOT
+ * dropped the way an invalid domain is: a tag without `data-domain` still
+ * reaches the right place, but a tag without the server would send a
+ * self-hosted forum's visits to Pulse Cloud, a service its admin chose not to
+ * use. So `{ ok: false }` makes the component load nothing and say why.
+ *
+ * @param {string} rawServer The raw setting value.
+ * @returns {{ ok: true, server: string|null } | { ok: false }}
+ */
+export function resolveServer(rawServer) {
+  const server = normalizeServer(rawServer);
+  if (server === "") {
+    return { ok: true, server: null };
+  }
+  return isValidServer(server) ? { ok: true, server } : { ok: false };
+}
+
+/**
+ * Where the tracker sends events: the `api` setting when it is set, else the
+ * self-hosted server, else Pulse Cloud. The admin-page traffic gate scopes
+ * itself to this origin, so it must be the same origin the tag names.
+ *
+ * @param {object} args
+ * @param {string|null} args.customApi The resolved `api` setting.
+ * @param {string|null} args.server The resolved self-hosted server.
+ * @returns {string}
+ */
+export function trackerApiOrigin({ customApi, server }) {
+  return customApi || server || DEFAULT_API_ORIGIN;
+}
+
+/**
  * Whether a path is under Discourse's admin section (`/admin`, `/admin/...`),
  * never a path that merely starts with the same letters
  * (`/administrivia-category` must not match). Same shape as the accepted

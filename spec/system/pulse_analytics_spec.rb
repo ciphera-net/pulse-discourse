@@ -71,6 +71,8 @@
 CIPHERA_SCRIPT_SELECTOR = "script[src='https://js.ciphera.net/script.js']"
 CIPHERA_INTERACTIONS_SELECTOR = "script[src='https://js.ciphera.net/script.interactions.js']"
 ANY_CIPHERA_SELECTOR = "script[src*='js.ciphera.net']"
+SELF_HOSTED_SCRIPT_SELECTOR = "script[src='https://analytics.example.com/script.js']"
+ANY_PULSE_SCRIPT_SELECTOR = "script[src$='/script.js']"
 
 # This spec file's own path is `<theme root>/spec/system/pulse_analytics_spec.rb`,
 # so its directory's grandparent is the theme root — same directory
@@ -87,7 +89,7 @@ SETTINGS_YML_PATH = File.expand_path("../../settings.yml", __dir__)
 # reaches the live page in this harness. Restoring in `ensure` (not an
 # `after` hook) means the next example's own call always starts from the
 # real on-disk file regardless of how this example ends.
-def upload_with_settings!(domain: "", track_admin: false, api: "")
+def upload_with_settings!(domain: "", track_admin: false, api: "", server: "")
   original = File.read(SETTINGS_YML_PATH)
   File.write(
     SETTINGS_YML_PATH,
@@ -95,6 +97,10 @@ def upload_with_settings!(domain: "", track_admin: false, api: "")
       "domain" => {
         "type" => "string",
         "default" => domain,
+      },
+      "self-hosted_server" => {
+        "type" => "string",
+        "default" => server,
       },
       "track_admin" => {
         "type" => "bool",
@@ -223,6 +229,78 @@ RSpec.describe "Pulse Analytics tag", type: :system do
     visit "/admin"
 
     expect(page).to have_css(CIPHERA_SCRIPT_SELECTOR, visible: :all)
+  end
+
+  # ---- Self-hosted server ---------------------------------------------------
+
+  it "loads the script from a self-hosted server, with data-api naming it" do
+    upload_with_settings!(domain: "example.com", server: "https://analytics.example.com/")
+
+    visit "/"
+
+    expect(page).to have_css(SELF_HOSTED_SCRIPT_SELECTOR, visible: :all)
+    expect(page).to have_css(ANY_PULSE_SCRIPT_SELECTOR, visible: :all, count: 1)
+    expect(page).to have_no_css(ANY_CIPHERA_SELECTOR, visible: :all)
+    tag = find(SELF_HOSTED_SCRIPT_SELECTOR, visible: :all)
+    expect(tag[:defer]).to eq(true)
+    expect(tag[:"data-domain"]).to eq("example.com")
+    expect(tag[:"data-api"]).to eq("https://analytics.example.com")
+  end
+
+  it "keeps the api setting in charge of where events go when both are set" do
+    upload_with_settings!(
+      domain: "example.com",
+      server: "https://analytics.example.com",
+      api: "https://proxy.example.com",
+    )
+
+    visit "/"
+
+    expect(page).to have_css(SELF_HOSTED_SCRIPT_SELECTOR, visible: :all)
+    expect(find(SELF_HOSTED_SCRIPT_SELECTOR, visible: :all)[:"data-api"]).to eq(
+      "https://proxy.example.com",
+    )
+  end
+
+  it "builds the same tag as before when the server is empty" do
+    upload_with_settings!(domain: "example.com", server: "")
+
+    visit "/"
+
+    expect(page).to have_css(CIPHERA_SCRIPT_SELECTOR, visible: :all)
+    expect(page).to have_css(ANY_PULSE_SCRIPT_SELECTOR, visible: :all, count: 1)
+    tag_outer_html =
+      page.evaluate_script("document.querySelector(#{CIPHERA_SCRIPT_SELECTOR.to_json}).outerHTML")
+    expect(tag_outer_html).to eq(
+      %(<script src="https://js.ciphera.net/script.js" defer="" data-domain="example.com"></script>),
+    )
+  end
+
+  it "loads nothing at all, and says why in the console, when the server is an address it cannot use" do
+    upload_with_settings!(domain: "example.com", server: "https://analytics.example.com/pulse")
+    messages = []
+    page.driver.with_playwright_page do |playwright_page|
+      playwright_page.on("console", ->(message) { messages << message.text })
+    end
+
+    visit "/"
+
+    # The warning is what proves the component ran; without it, an absent tag
+    # would also be what a page looks like before any theme code has run.
+    try_until_success { expect(messages.join("\n")).to include("Self-hosted server setting") }
+    expect(page).to have_no_css(ANY_PULSE_SCRIPT_SELECTOR, visible: :all)
+  end
+
+  it "labels the setting Self-hosted server, with the shared help text, in the admin panel" do
+    theme = upload_with_settings!(domain: "example.com")
+
+    setting = theme.settings[:"self-hosted_server"]
+    expect(setting).to be_present
+    json = ThemeSettingsSerializer.new(setting, root: false).as_json
+    expect(json[:humanized_name]).to eq("Self-hosted server")
+    expect(json[:description]).to eq(
+      "Leave this empty to use Pulse Cloud. If you run Pulse Community Edition, enter your server's address, such as https://analytics.example.com.",
+    )
   end
 end
 

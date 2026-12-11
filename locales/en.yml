@@ -3,5 +3,6 @@ en:
     description: "Pulse Analytics (https://pulse.ciphera.net) adds privacy-first web analytics to this forum. It sets no cookies and never stores IP addresses. The script is about 3 KB."
     settings:
       domain: "Enter the domain this forum is registered under in Pulse Analytics, for example example.com. If you leave it empty, the tracker uses the browser's own hostname, which is right for a forum served on one domain."
+      self-hosted_server: "Leave this empty to use Pulse Cloud. If you run Pulse Community Edition, enter your server's address, such as https://analytics.example.com."
       track_admin: "Also track the /admin section. It is off by default because administration pages are not the forum's audience, and counting them inflates every number on the dashboard."
       api: "If you route events through your own proxy, enter its origin here, for example https://example.com. Enter the origin only, without a path, because the tracker adds its own. Leave this empty if you have not set up a proxy."

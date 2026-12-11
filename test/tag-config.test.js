@@ -3,13 +3,18 @@ import { test } from "node:test";
 import {
   DEFAULT_API_ORIGIN,
   SCRIPT_URL,
+  SERVER_WARNING,
   isAdminPath,
   isValidDomain,
+  isValidServer,
   matchesOrigin,
   normalizeDomain,
+  normalizeServer,
   resolveApiOrigin,
   resolveDomain,
+  resolveServer,
   shouldSuppressAdminTraffic,
+  trackerApiOrigin,
 } from "../javascripts/discourse/lib/tag-config.js";
 
 test("the published URLs are exactly what they must be", () => {
@@ -140,4 +145,80 @@ test("shouldSuppressAdminTraffic is true only on /admin with track_admin off", (
   );
   assert.equal(shouldSuppressAdminTraffic({ trackAdmin: false, pathname: "/" }), false);
   assert.equal(shouldSuppressAdminTraffic({ trackAdmin: true, pathname: "/" }), false);
+});
+
+test("normalizeServer lower-cases, trims and drops one trailing slash, and nothing else", () => {
+  assert.equal(normalizeServer("  HTTPS://Analytics.Example.com/  "), "https://analytics.example.com");
+  assert.equal(normalizeServer("https://analytics.example.com//"), "https://analytics.example.com/");
+  assert.equal(normalizeServer("https://analytics.example.com/pulse"), "https://analytics.example.com/pulse");
+  assert.equal(normalizeServer(undefined), "");
+  assert.equal(normalizeServer(null), "");
+});
+
+test("isValidServer accepts an https origin with an optional port", () => {
+  for (const s of [
+    "https://analytics.example.com",
+    "https://pulse.example.co.uk:8443",
+    "https://a.example.com:65535",
+  ]) {
+    assert.equal(isValidServer(s), true, s);
+  }
+});
+
+test("isValidServer refuses anything that is not an https origin", () => {
+  for (const s of [
+    "",
+    "http://analytics.example.com",
+    "analytics.example.com",
+    "https://analytics.example.com/",
+    "https://analytics.example.com/pulse",
+    "https://analytics.example.com?x=1",
+    "https://analytics.example.com#x",
+    "https://user:pass@analytics.example.com",
+    "https://analytics.example.com:0",
+    "https://analytics.example.com:65536",
+    "https://analytics.example.com:0443",
+    "https://localhost",
+    'https://a.com" onload="x',
+    "javascript:alert(1)",
+  ]) {
+    assert.equal(isValidServer(s), false, s);
+  }
+});
+
+test("resolveServer reads empty as Pulse Cloud and refuses an address it cannot use", () => {
+  for (const s of [undefined, null, "", "   "]) {
+    assert.deepEqual(resolveServer(s), { ok: true, server: null });
+  }
+  assert.deepEqual(resolveServer("https://analytics.example.com/"), {
+    ok: true,
+    server: "https://analytics.example.com",
+  });
+  assert.deepEqual(resolveServer("https://analytics.example.com/pulse"), { ok: false });
+  assert.deepEqual(resolveServer("http://analytics.example.com"), { ok: false });
+});
+
+test("trackerApiOrigin: the api setting, else the server, else Pulse Cloud", () => {
+  assert.equal(trackerApiOrigin({ customApi: null, server: null }), DEFAULT_API_ORIGIN);
+  assert.equal(
+    trackerApiOrigin({ customApi: null, server: "https://analytics.example.com" }),
+    "https://analytics.example.com",
+  );
+  assert.equal(
+    trackerApiOrigin({ customApi: "https://proxy.example.com", server: "https://analytics.example.com" }),
+    "https://proxy.example.com",
+  );
+});
+
+test("the admin gate matches the self-hosted server's requests when that is where events go", () => {
+  const origin = trackerApiOrigin({ customApi: null, server: "https://analytics.example.com" });
+  assert.equal(matchesOrigin("https://analytics.example.com/api/v1/events", origin), true);
+  assert.equal(matchesOrigin("https://pulse-api.ciphera.net/api/v1/events", origin), false);
+});
+
+test("the console warning names the setting and what it needs", () => {
+  assert.equal(
+    SERVER_WARNING,
+    "Pulse Analytics did not load: the Self-hosted server setting needs an https address with no path, such as https://analytics.example.com. Leave it empty to use Pulse Cloud.",
+  );
 });

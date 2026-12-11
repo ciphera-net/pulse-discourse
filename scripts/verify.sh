@@ -81,6 +81,18 @@ DISCOURSE_CHECKOUT_REF="${DISCOURSE_CHECKOUT_REF:-stable}"
 # is obvious at a glance which temp directory belongs to this harness.
 HOST_TMP="${TMPDIR:-/tmp}/${NAME_PREFIX}-workdir"
 
+# Every Ruby process Discourse runs in the container gets a temp directory
+# that is NOT the bind mount above. Since late 2026 Discourse starts a libvips
+# worker at boot (lib/discourse_vips/worker_process.rb): it creates a UNIX
+# socket under Dir.mktmpdir and chmods it. On Docker Desktop for macOS that
+# chmod fails on the bind-mounted /tmp (Errno::EINVAL ... apply2files ...
+# /tmp/vips-*/socket, measured 11-12-2026), the initializer turns it into
+# "Discourse requires libvips for image processing, but it could not be
+# loaded", `rake db:create` aborts, and every example then fails with
+# "Database not found". With TMPDIR on the container's own /var/tmp the worker
+# starts (measured the same day). The theme copy stays on the bind mount.
+EXEC_ENV=(-e TMPDIR=/var/tmp)
+
 KEEP=0
 REBUILD=0
 MUTATE=0
@@ -134,7 +146,7 @@ if [ "$IS_RUNNING" -eq 0 ] || [ "$REBUILD" -eq 1 ]; then
     "$IMAGE"
 
   echo "==> checking out Discourse ($DISCOURSE_CHECKOUT_REF)"
-  docker exec -u discourse:discourse "$CONTAINER" \
+  docker exec "${EXEC_ENV[@]}" -u discourse:discourse "$CONTAINER" \
     ruby script/docker_test.rb --no-tests --checkout-ref "${DISCOURSE_CHECKOUT_REF}" \
     || { echo "REFUSING: checkout failed"; exit 1; }
 
@@ -188,12 +200,12 @@ if [ "$IS_RUNNING" -eq 0 ] || [ "$REBUILD" -eq 1 ]; then
   # it to raise turns a seeding defect back into a loud, attributable
   # `REFUSING` here instead of a confusing spec failure downstream.
   echo "==> setting up the Discourse test environment (Postgres, Redis, migrations)"
-  docker exec -e SKIP_MULTISITE=1 -e RAISE_SEED_ERRORS=1 -u discourse:discourse "$CONTAINER" \
+  docker exec "${EXEC_ENV[@]}" -e SKIP_MULTISITE=1 -e RAISE_SEED_ERRORS=1 -u discourse:discourse "$CONTAINER" \
     bundle exec rake docker:test:setup \
     || { echo "REFUSING: test-environment setup failed"; exit 1; }
 
   echo "==> building Ember CLI assets (first run only; a few minutes)"
-  docker exec -u discourse:discourse "$CONTAINER" bin/ember-cli --build \
+  docker exec "${EXEC_ENV[@]}" -u discourse:discourse "$CONTAINER" bin/ember-cli --build \
     || { echo "REFUSING: asset build failed"; exit 1; }
 else
   echo "==> reusing already-running ${CONTAINER}"
@@ -240,7 +252,7 @@ fi
 
 # --- Run the spec ------------------------------------------------------------
 echo "==> running spec/system/pulse_analytics_spec.rb"
-docker exec -t -u discourse:discourse "$CONTAINER" \
+docker exec "${EXEC_ENV[@]}" -t -u discourse:discourse "$CONTAINER" \
   bundle exec rspec "/tmp/${REPO_NAME}/spec/system/pulse_analytics_spec.rb" \
   --format documentation
 RSPEC_STATUS=$?
